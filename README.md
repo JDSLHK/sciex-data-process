@@ -2,7 +2,11 @@
 
 > **一键把 Mulquant 导出的定量数据变成规范 Excel 报告。** 自动提取标曲、WLS 加权拟合、输出多 sheet 结果表。
 
-![软件界面](docs/screenshot.png)
+![软件界面](docs/screenshot_main.png)
+
+**处理完成的样子**——3 个化合物、WLS 拟合、多 sheet 输出，3 秒内完成：
+
+![处理结果](docs/screenshot_result.png)
 
 **不想装 Python？** 前往 [Releases](../../releases/latest) 下载免安装版 `SciexDataProcess.exe`（Windows）。
 
