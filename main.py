@@ -407,14 +407,27 @@ class SciexProcessorApp:
                 # 获取标品信息（标曲 + QC）
                 rt, mrm, df_std = pick_std(df_q, cpt_name)
 
-                # 保存该化合物的详细数据到单独 sheet
-                if not df_std.empty:
-                    compound_sheets[cpt_name] = df_std
-                    self.log_info(f"  已提取标曲/QC 数据: {len(df_std)} 行")
-
                 # 获取标准曲线拟合信息
                 fit_result = linear_fit(df_q, cpt_name)
-                r2, equation, range_str = fit_result
+                r2, slope, intercept, equation, range_str = fit_result
+
+                # 保存该化合物的详细数据到单独 sheet，附加回算偏差列
+                if not df_std.empty:
+                    df_out = df_std.copy()
+                    if slope is not None and intercept is not None and slope != 0:
+                        mask = (
+                            (df_out['Used'] == True) &
+                            (df_out['Actual Concentration'] > 0) &
+                            (df_out['Area'] > 0)
+                        )
+                        if mask.any():
+                            actual = df_out.loc[mask, 'Actual Concentration'].astype(float)
+                            back = (df_out.loc[mask, 'Area'].astype(float) - intercept) / slope
+                            re = (back - actual) / actual * 100
+                            df_out.loc[mask, '回算浓度'] = back.round(4)
+                            df_out.loc[mask, '偏差%RE'] = re.round(2)
+                    compound_sheets[cpt_name] = df_out
+                    self.log_info(f"  已提取标曲/QC 数据: {len(df_out)} 行")
 
                 if r2 is not None:
                     self.log_success(f"  拟合方程: {equation}")
@@ -423,7 +436,7 @@ class SciexProcessorApp:
                     self.log_warning(f"  拟合失败: {equation}")
 
                 # 整合标准曲线信息
-                infolists_std.append([cpt_name, rt, mrm] + fit_result)
+                infolists_std.append([cpt_name, rt, mrm, r2, equation, range_str])
 
                 # 获取未知样品信息
                 cols_sp, info_list = pick_unknown(df_q, cpt_name)
