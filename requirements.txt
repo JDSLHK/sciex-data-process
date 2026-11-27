@@ -1,0 +1,5 @@
+pandas>=1.5
+statsmodels>=0.13
+openpyxl>=3.0
+# 可选：文件拖放支持（不装也能用，点击按钮选择文件即可）
+# tkinterdnd2>=0.3
