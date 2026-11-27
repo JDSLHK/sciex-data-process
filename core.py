@@ -88,7 +88,7 @@ def linear_fit(df: pd.DataFrame, cpt_name: str) -> List:
     获取指定化合物的标准曲线拟合信息
 
     Returns:
-        [r_squared, equation_str, range_str]
+        [r_squared, slope, intercept, equation_str, range_str]
     """
     df_pick = df.loc[
         (df['Used'] == True) &
@@ -97,7 +97,7 @@ def linear_fit(df: pd.DataFrame, cpt_name: str) -> List:
     ]
 
     if df_pick.empty:
-        return [None, "无标曲数据", "N/A"]
+        return [None, None, None, "无标曲数据", "N/A"]
 
     X = df_pick['Actual Concentration']
     Y = df_pick['Area']
@@ -108,11 +108,11 @@ def linear_fit(df: pd.DataFrame, cpt_name: str) -> List:
     Y = Y[valid]
 
     if len(X) < 2:
-        return [None, "标曲点不足", "N/A"]
+        return [None, None, None, "标曲点不足", "N/A"]
 
     rsquared, slope, intercept, range_str = wls_fit(X, Y)
     equation = f'Y = {slope} X + {intercept}'
-    return [rsquared, equation, range_str]
+    return [rsquared, slope, intercept, equation, range_str]
 
 
 def pick_unknown(df: pd.DataFrame, cpt_name: str) -> Tuple[List[str], List]:
@@ -190,15 +190,29 @@ def process_data(df: pd.DataFrame, cpt_names: List[str], output_path: str) -> Di
             # 获取标品信息（标曲 + QC）
             rt, mrm, df_std = pick_std(df, cpt_name)
 
-            # 保存该化合物的详细数据到单独 sheet
-            if not df_std.empty:
-                compound_sheets[cpt_name] = df_std
-
             # 获取标准曲线拟合信息
             fit_result = linear_fit(df, cpt_name)
+            r_squared, slope, intercept, equation, range_str = fit_result
+
+            # 保存该化合物的详细数据到单独 sheet，并附加回算偏差列
+            if not df_std.empty:
+                df_out = df_std.copy()
+                if slope is not None and intercept is not None and slope != 0:
+                    mask = (
+                        (df_out['Used'] == True) &
+                        (df_out['Actual Concentration'] > 0) &
+                        (df_out['Area'] > 0)
+                    )
+                    if mask.any():
+                        actual = df_out.loc[mask, 'Actual Concentration'].astype(float)
+                        back = (df_out.loc[mask, 'Area'].astype(float) - intercept) / slope
+                        re = (back - actual) / actual * 100
+                        df_out.loc[mask, '回算浓度'] = back.round(4)
+                        df_out.loc[mask, '偏差%RE'] = re.round(2)
+                compound_sheets[cpt_name] = df_out
 
             # 整合标准曲线信息
-            infolists_std.append([cpt_name, rt, mrm] + fit_result)
+            infolists_std.append([cpt_name, rt, mrm, r_squared, equation, range_str])
 
             # 获取未知样品信息
             cols_sp, info_list = pick_unknown(df, cpt_name)
@@ -210,8 +224,8 @@ def process_data(df: pd.DataFrame, cpt_names: List[str], output_path: str) -> Di
             results['details'].append({
                 'name': cpt_name,
                 'status': 'success',
-                'r2': fit_result[0],
-                'equation': fit_result[1]
+                'r2': r_squared,
+                'equation': equation
             })
         except Exception as e:
             results['failed'] += 1
